@@ -91,29 +91,30 @@
   #run .goalline{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;}
   #run .goal-big{font-size:clamp(26px,6.5vmin,40px);font-weight:800;letter-spacing:.5px;}
   #run .goal-in{font-size:clamp(18px,4.5vmin,28px);color:var(--cyan);font-weight:700;font-variant-numeric:tabular-nums;}
-  #run .goal-sub{color:var(--dim);font-size:15px;min-height:20px;}
+  #run .goal-sub{font-size:clamp(26px,6.5vmin,40px);font-weight:800;letter-spacing:.5px;
+    font-variant-numeric:tabular-nums;min-height:1.2em;}
+  #run .goal-sub.ok{color:var(--green);}
+  #run .goal-sub.late{color:var(--red);}
+  .top-spacer{height:0;}
   #run .act-name{font-size:clamp(30px,8vmin,54px);font-weight:800;margin:14px 0 4px;line-height:1.1;min-height:1.1em;color:#ff8fd8;}
   #run .remain{font-size:clamp(28px,8.5vmin,60px);font-weight:900;font-variant-numeric:tabular-nums;line-height:1;
     color:var(--text);margin:4px 0 2px;white-space:nowrap;}
   #run .remain.warn{color:var(--amber);}
   #run .remain.late{color:var(--red);}
-  #run .pct{font-size:clamp(20px,5vmin,32px);color:var(--dim);font-weight:700;min-height:1.2em;}
   .bar{position:relative;height:48px;background:#232b38;border-radius:12px;margin:10px 0 2px;overflow:hidden;}
   .bar .fill{position:absolute;left:0;top:0;bottom:0;background:var(--cyan);border-radius:12px;transition:width .3s linear;}
   .bar .tick{position:absolute;top:0;bottom:0;width:3px;background:rgba(255,255,255,.35);}
   .bar-times{display:flex;justify-content:space-between;font-size:18.75px;color:var(--dim);
     font-variant-numeric:tabular-nums;padding:0 2px 4px;}
-  .ctl{display:flex;gap:6px;margin:14px 0 6px;}
-  .ctl button{border:none;border-radius:14px;padding:16px 2px;font-size:17px;font-weight:800;cursor:pointer;line-height:1.15;min-width:0;}
-  .ctl .done{flex:1.35;background:var(--green);color:#04231a;}
-  .ctl .pause{flex:1.1;background:#2c3646;color:var(--text);}
-  .ctl .pause.resuming{background:var(--amber);color:#332300;}
-  .ctl .warn5{flex:.9;background:#232b38;color:var(--dim);font-size:14px;font-weight:700;}
-  .late5{background:#232b38;color:var(--dim);font-size:15px;font-weight:600;}
+  .ctl{display:flex;gap:8px;margin:14px 0 6px;}
+  .ctl button{flex:1;border:none;border-radius:14px;padding:18px 2px;font-size:17px;font-weight:800;
+    cursor:pointer;line-height:1.15;min-width:0;}
+  .ctl .done{background:var(--green);color:#04231a;}
+  .ctl .step{background:#232b38;color:var(--text);}
+  .ctl .endb{background:#2c3646;color:var(--dim);}
   .banner{border-radius:12px;padding:10px 14px;font-size:16px;font-weight:600;margin:10px 0;display:none;}
   .banner.behind{display:block;background:rgba(255,183,3,.15);color:var(--amber);border:1px solid rgba(255,183,3,.4);}
   .banner.ahead{display:block;background:rgba(45,212,167,.12);color:var(--green);border:1px solid rgba(45,212,167,.4);}
-  .banner.paused{display:block;background:rgba(179,136,255,.14);color:var(--purple);border:1px solid rgba(179,136,255,.4);}
   #tlwrap{max-height:31vh;overflow-y:auto;margin-top:8px;}
   #flashbg{position:fixed;inset:0;pointer-events:none;display:none;z-index:40;}
   body.flashing #flashbg{display:block;animation:flashbg .45s steps(1) 4;}
@@ -149,7 +150,7 @@
    the timeline is always "what will actually happen from now". */
 
 const LS_KEY = 'readyTimer.v1';
-const APP_VER = 'v1.6';
+const APP_VER = 'v1.7';
 const $ = s => document.querySelector(s);
 
 /* ---------- presets (long-press to save, tap to load) ---------- */
@@ -219,7 +220,7 @@ function bindPresetStack(){
   const holder = $('#presetStack'); if(!holder) return;
   if(bindPresetStack._done) return; // listeners live on the holder, survive re-renders
   bindPresetStack._done = true;
-  let lpTimer = null, lpFired = false, lpRow = null;
+  let lpTimer = null, lpRow = null;
   const stop = ()=>{
     if(lpTimer){ clearTimeout(lpTimer); lpTimer = null; }
     if(lpRow){ lpRow.classList.remove('saving'); lpRow = null; }
@@ -262,7 +263,7 @@ function bindPresetStack(){
     if(nameField) nameField.value = nm;  // field tracks the loaded preset
     if(!acts){
       const msg = $('#planMsg');
-      if(msg){ msg.style.color = 'var(--red)'; msg.textContent = nm + ' is empty — hold it for 3 s to save the current list.';
+      if(msg){ msg.style.color = 'var(--red)'; msg.textContent = nm + ' is empty — hold it for 2 s to save the current list.';
         setTimeout(()=>{ msg.textContent=''; msg.style.color=''; }, 3000); }
       return;
     }
@@ -297,20 +298,31 @@ function freshState(){
     running:false, segs:[], done:[], cur:0,
     voiceName:null,
     goalEpoch:null, origGoalEpoch:null,
-    paused:false, pausedAt:null, pausedFor:0, frozenRem:0, pausedPct:0,
-    fired:{}, voice:false, allDoneAt:null, lastDoneTap:0, lastPauseTap:0,
+    fired:{}, voice:false, allDoneAt:null, lastDoneTap:0,
     loadedPresetSlot:null,
   };
 }
 function load(){
   try{
     const s = JSON.parse(localStorage.getItem(LS_KEY));
-    if(s && s.planned && Array.isArray(s.planned)) return Object.assign(freshState(), s);
+    if(s && s.planned && Array.isArray(s.planned)){
+      const st = Object.assign(freshState(), s);
+      // a run saved by an older build while paused: there is no pause control any
+      // more, so let it run and slide the whole remaining schedule by the pause
+      if(st.paused && st.pausedAt && st.running && Array.isArray(st.segs)){
+        const shift = nowMs() - st.pausedAt;
+        if(shift > 0){
+          for(let i=st.cur; i<st.segs.length; i++){ st.segs[i].start += shift; st.segs[i].end += shift; }
+          if(st.goalEpoch) st.goalEpoch += shift;
+        }
+      }
+      st.paused = false; st.pausedAt = null;
+      return st;
+    }
   }catch(e){}
   return freshState();
 }
 function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){} }
-function reset(){ state = freshState(); save(); render(); }
 
 /* ---------- time helpers ---------- */
 function nowMs(){ return Date.now(); }
@@ -346,10 +358,6 @@ function fmtSpeech(ms){
   const s = Math.max(0, Math.round(ms/1000));
   if(s >= 90){ const m = Math.round(s/60); return m + ' minute' + (m===1?'':'s'); }
   return s + ' second' + (s===1?'':'s');
-}
-function fmtMins(ms){
-  const m = Math.max(0, ms) / 60000;
-  return (Math.round(m*10)/10).toFixed(1);
 }
 function fmtDurWords(ms){
   ms = Math.max(0, ms);
@@ -517,41 +525,37 @@ function tick(){
   if(wakeLock && wakeLock.released && !document.hidden) keepAwake();
   if(wakeVideo && wakeVideo.paused && !document.hidden){ const p = wakeVideo.play(); if(p && p.catch) p.catch(()=>{}); }
   const t = nowMs();
+  const seg = state.segs[state.cur];
+  if(!seg) return;
 
-  if(!state.paused){
-    const seg = state.segs[state.cur];
-    if(!state.fired[firedKey(state.cur,'start')]) fireStart(state.cur, seg);
-    const over = t >= seg.end;
-    if(over){
-      // OVERTIME: stay on this activity until marked done; future + goal slip with now
-      let ft = t;
-      for(let j=state.cur+1; j<state.planned.length; j++){
-        const p = state.planned[j];
-        state.segs[j] = {id:p.id, name:p.name, start:ft, end: ft + p.dur*60000*scale()};
-        ft = state.segs[j].end;
-      }
-      state.goalEpoch = state.cur < state.planned.length-1
-        ? state.segs[state.planned.length-1].end : t;
-      // nag: alert at 0 then every 60s until marked done
-      const n = Math.floor((t - seg.end)/60000);
-      if(!state.fired[firedKey(state.cur,'ot'+n)]){
-        state.fired[firedKey(state.cur,'ot'+n)] = true;
-        const mins = fmtDurWords(t - seg.end);
-        if(n === 0)
-          showAlert('danger','Time is up','WRAP UP: ' + seg.name,
-            'Tap ✓ DONE when finished',
-            'Time is up. Finish up and tap done.');
-        else
-          showAlert('danger','Still going…','+' + mins + ' OVER',
-            null, null, 2500);
-        save();
-      }
+  if(!state.fired[firedKey(state.cur,'start')]) fireStart(state.cur, seg);
+  const over = t >= seg.end;
+  if(over){
+    // OVERTIME: stay on this activity until marked done; future + goal slip with now
+    let ft = t;
+    for(let j=state.cur+1; j<state.planned.length; j++){
+      const p = state.planned[j];
+      state.segs[j] = {id:p.id, name:p.name, start:ft, end: ft + p.dur*60000*scale()};
+      ft = state.segs[j].end;
     }
-    const pct = (t - seg.start)/(seg.end - seg.start);
-    [['p50',.5]].forEach(([k,m])=>{
-      if(!over && pct >= m && !state.fired[firedKey(state.cur,k)]) fireMilestone(state.cur, k);
-    });
+    state.goalEpoch = state.cur < state.planned.length-1
+      ? state.segs[state.planned.length-1].end : t;
+    // nag: alert at 0 then every 60s until marked done
+    const n = Math.floor((t - seg.end)/60000);
+    if(!state.fired[firedKey(state.cur,'ot'+n)]){
+      state.fired[firedKey(state.cur,'ot'+n)] = true;
+      const mins = fmtDurWords(t - seg.end);
+      if(n === 0)
+        showAlert('danger','Time is up','WRAP UP: ' + seg.name,
+          'Tap ✓ DONE when finished',
+          'Time is up. Finish up and tap done.');
+      else
+        showAlert('danger','Still going…','+' + mins + ' OVER', null, null, 2500);
+      save();
+    }
   }
+  const pct = (t - seg.start)/(seg.end - seg.start);
+  if(!over && pct >= 0.5 && !state.fired[firedKey(state.cur,'p50')]) fireMilestone(state.cur,'p50');
   updateRunDOM();
 }
 
@@ -561,8 +565,7 @@ function startRun(demo){
   state.planned.forEach((p,i)=>{ if(!(p.dur>0)) p.dur = 1; if(!p.name.trim()) p.name = 'Activity ' + (i+1); });
   state.running = true; state.view = 'run';
   state.done = []; state.cur = 0; state.fired = {};
-  state.paused = false; state.pausedAt = null; state.pausedFor = 0;
-  state.frozenRem = 0; state.pausedPct = 0; state.allDoneAt = null; state.lastDoneTap = 0;
+  state.allDoneAt = null; state.lastDoneTap = 0;
   state.origGoalEpoch = epochOf(state.goalHHMM);
   const sc = scale();
   const total = state.planned.reduce((a,p)=>a + p.dur*60000*sc, 0);
@@ -608,11 +611,6 @@ function doneActivity(){
   const t = nowMs();
   if(t - (state.lastDoneTap||0) < 400) return; // double-tap guard
   state.lastDoneTap = t;
-  if(state.paused){ // finishing while paused: settle the pause first
-    const shift = t - state.pausedAt;
-    state.pausedFor += shift; shiftFuture(shift);
-    state.paused = false; state.pausedAt = null;
-  }
   state.done.push({i:state.cur, at:t});
   state.segs[state.cur].end = t;
   dismissAlert();
@@ -620,62 +618,19 @@ function doneActivity(){
   state.cur++;
   rebuildForward(state.cur, t);
   state.fired[firedKey(state.cur,'start')] = true;
+  if(state.goalEpoch <= state.origGoalEpoch) fireworks();   // marked done on schedule
   const nxt = state.segs[state.cur];
   showAlert('good','Done — next up','NEXT: ' + nxt.name,
     fmtClock(nxt.start) + ' → ' + fmtClock(nxt.end),
     'Done. Next: ' + nxt.name + '.');
   save(); updateRunDOM();
 }
-function pauseToggle(){
-  if(!state.running) return;
-  const t = nowMs();
-  if(t - (state.lastPauseTap||0) < 300) return;
-  state.lastPauseTap = t;
-  if(!state.paused){
-    state.paused = true;
-    state.pausedAt = t;
-    const seg = state.segs[state.cur];
-    state.frozenRem = seg.end - t;
-    state.pausedPct = Math.max(0, Math.min(1, (t - seg.start)/(seg.end - seg.start)));
-    speak('Paused.');
-  }else{
-    const shift = nowMs() - state.pausedAt;
-    state.pausedFor += shift;
-    shiftFuture(shift);
-    state.paused = false; state.pausedAt = null;
-    speak('Back on. ' + fmtSpeech(state.segs[state.cur].end - nowMs()) +
-      ' left on ' + state.segs[state.cur].name + '.');
-  }
-  save(); updateRunDOM();
-}
+/* removed: pauseToggle (no button on the run screen) */
 function bumpGoal(min){
-  const shift = min*60000*scale();
-  shiftFuture(shift);
-  if(state.paused) state.frozenRem += shift;
+  shiftFuture(min*60000*scale());
   save(); updateRunDOM();
 }
-function backOne(){
-  if(state.cur<=0 || !state.running) return;
-  if(state.paused){
-    const shift = nowMs()-state.pausedAt;
-    state.pausedFor += shift; shiftFuture(shift);
-    state.paused = false; state.pausedAt = null;
-  }
-  state.cur--;
-  state.done = state.done.filter(d=>d.i!==state.cur);
-  rebuildForward(state.cur, nowMs());
-  for(let i=state.cur;i<state.planned.length;i++){
-    delete state.fired[firedKey(i,'start')];
-    delete state.fired[firedKey(i,'p25')];
-    delete state.fired[firedKey(i,'p50')];
-    delete state.fired[firedKey(i,'p75')];
-  }
-  const seg = state.segs[state.cur];
-  showAlert('good','Restarted','AGAIN: ' + seg.name,
-    fmtClock(seg.start) + ' → ' + fmtClock(seg.end),
-    'Restarting ' + seg.name + '.');
-  save(); updateRunDOM();
-}
+/* removed: backOne (no button on the run screen) */
 function finishAll(){
   const lastIdx = state.planned.length-1;
   if(lastIdx>=0 && !state.done.some(d=>d.i===lastIdx)) state.done.push({i:lastIdx, at:nowMs()});
@@ -684,6 +639,7 @@ function finishAll(){
   dismissAlert();
   beep('done'); flashVisual();
   const diff = state.allDoneAt - state.origGoalEpoch;
+  if(diff <= 0) fireworks(3600);
   speak('All done. ' + (diff<=0
     ? 'You are out the door with ' + fmtSpeech(-diff) + ' to spare.'
     : 'You are ' + fmtSpeech(diff) + ' past your goal. Move fast!'));
@@ -809,6 +765,7 @@ function buildPlanDOM(){
       nameField.value = match ? (ps[match].name||'') : '';
     }
   }
+  if(window.isSecureContext) document.title = 'Ready Timer';
   bindPlan();
   buildPresetStack();
   bindPresetStack();
@@ -984,8 +941,10 @@ function updatePlanPreview(){
 let runBuilt = false;
 function buildRunDOM(){
   runBuilt = false;
+  updateRunDOM._spH = -1;
   $('#app').innerHTML = `
   <div id="run">
+    <div class="top-spacer" id="topSpacer"></div>
     <div class="goalline">
       <div>
         <div class="goal-big" id="goalBig"></div>
@@ -1006,21 +965,18 @@ function buildRunDOM(){
     </div>
     <div class="ctl">
       <button class="done" id="doneBtn">✓ DONE</button>
-      <button class="pause" id="pauseBtn">⏸ PAUSE</button>
-      <button class="warn5" id="bumpBtn">＋5</button>
-      <button class="warn5" id="backBtn">↶ REDO</button>
-      <button class="warn5" id="quitBtn">■ END</button>
+      <button class="step" id="plusBtn">+1</button>
+      <button class="step" id="minusBtn">-1</button>
+      <button class="endb" id="endBtn">■ END</button>
     </div>
     <div id="tlwrap"><table class="tl"><thead>
       <tr><th>Activity</th><th class="times">Start</th><th class="times">End</th><th>State</th></tr>
     </thead><tbody id="tlBody"></tbody></table></div>
-    <div class="note" id="pauseNote" style="min-height:18px;"></div>
   </div>`;
   $('#doneBtn').addEventListener('click', doneActivity);
-  $('#pauseBtn').addEventListener('click', pauseToggle);
-  $('#bumpBtn').addEventListener('click', ()=>bumpGoal(5));
-  $('#backBtn').addEventListener('click', backOne);
-  $('#quitBtn').addEventListener('click', ()=>{ state.running=false; state.view='plan'; stopWakeVideo(); save(); render(); });
+  $('#plusBtn').addEventListener('click', ()=>bumpGoal(1));
+  $('#minusBtn').addEventListener('click', ()=>bumpGoal(-1));
+  $('#endBtn').addEventListener('click', ()=>{ state.running=false; state.view='plan'; stopWakeVideo(); save(); render(); });
   runBuilt = true;
 }
 function updateRunDOM(){
@@ -1028,25 +984,28 @@ function updateRunDOM(){
   const t = nowMs();
   const seg = state.segs[state.cur];
   if(!seg) return;
-  const last = state.planned.length-1;
 
-  // goal line — original goal always visible
-  $('#goalBig').textContent = 'GOAL ' + fmtClock(state.origGoalEpoch);
+  // goal line — original goal, then the projected finish at the current pace
+  const gb = $('#goalBig');
+  gb.textContent = 'GOAL ' + fmtClock(state.origGoalEpoch);
   const diff = state.goalEpoch - state.origGoalEpoch;
-  $('#goalSub').textContent = Math.abs(diff) < 30000 ? 'on pace'
-    : (diff>0 ? 'this pace: ' + fmtClock(state.goalEpoch) + ' (' + fmtDur(diff) + ' late)'
-              : 'this pace: ' + fmtClock(state.goalEpoch) + ' (' + fmtDur(-diff) + ' early)');
+  const eta = $('#goalSub');
+  eta.textContent = 'ETA ' + fmtClock(state.goalEpoch);
+  eta.className = 'goal-sub ' + (diff <= 0 ? 'ok' : 'late');
+
+  // spacer: exactly one GOAL line tall, so the screen starts lower
+  const sp = $('#topSpacer');
+  if(sp && gb.offsetHeight !== updateRunDOM._spH){
+    updateRunDOM._spH = gb.offsetHeight;
+    sp.style.height = gb.offsetHeight + 'px';
+  }
+
   const gd = state.origGoalEpoch - t;
-  $('#goalIn').textContent = state.paused ? '⏸ paused'
-    : (gd>=0 ? fmtDur(gd) + ' to goal' : '+' + fmtDur(-gd) + ' past goal');
+  $('#goalIn').textContent = gd >= 0 ? fmtDur(gd) + ' to goal' : '+' + fmtDur(-gd) + ' past goal';
 
   // status banner
   const b = $('#statusBanner');
-  if(state.paused){
-    b.className = 'banner paused';
-    b.textContent = '⏸ PAUSED — ' + fmtDur(state.pausedFor + (t-state.pausedAt)) + ' added. Goal ' +
-      fmtClock(state.origGoalEpoch) + ' unchanged.';
-  }else if(diff > 30000){
+  if(diff > 30000){
     b.className = 'banner behind';
     b.textContent = '⚠ ' + fmtDur(diff) + ' behind goal';
   }else if(diff < -30000){
@@ -1056,25 +1015,15 @@ function updateRunDOM(){
 
   // current activity
   $('#actName').textContent = seg.name || '—';
-  let rem, pct;
-  if(state.paused){ rem = state.frozenRem; pct = state.pausedPct; }
-  else { rem = seg.end - t; pct = (t-seg.start)/(seg.end-seg.start); }
-  pct = Math.max(0, Math.min(1, pct));
-  const warnMs = 60000*scale();
+  const rem = seg.end - t;
+  const pct = Math.max(0, Math.min(1, (t-seg.start)/(seg.end-seg.start)));
   const r = $('#remain');
   if(rem < 0){ r.textContent = '+' + fmtDurWords(-rem); r.className = 'remain late'; }
-  else { r.textContent = fmtDurWords(rem); r.className = 'remain' + (rem < warnMs ? ' warn' : ''); }
+  else { r.textContent = fmtDurWords(rem); r.className = 'remain' + (rem < 60000*scale() ? ' warn' : ''); }
   $('#fill').style.width = (pct*100).toFixed(1) + '%';
   $('#barStart').textContent = fmtClock(seg.start);
   $('#barMid').textContent = fmtClock(seg.start + Math.floor(seg.end-seg.start)/2);
   $('#barEnd').textContent = fmtClock(seg.end);
-
-  // pause button label
-  const pb = $('#pauseBtn');
-  if(state.paused){ pb.textContent = '▶ RESUME'; pb.classList.add('resuming'); }
-  else{ pb.textContent = '⏸ PAUSE'; pb.classList.remove('resuming'); }
-  $('#pauseNote').textContent = state.paused
-    ? 'Paused ' + fmtDur(t - state.pausedAt) + ' ago · goal ' + fmtClock(state.origGoalEpoch) : '';
 
   // timeline — scroll so one completed row stays visible above the current one
   const tlw = $('#tlwrap');
@@ -1100,8 +1049,61 @@ function updateRunDOM(){
       '<td>' + st + '</td></tr>';
   }).join('');
 
-  document.title = state.paused ? '⏸ Ready Timer'
-    : fmtClock(seg.end) + ' · ' + (seg.name||'') + ' · Ready Timer';
+  document.title = fmtClock(seg.end) + ' · ' + (seg.name||'') + ' · Ready Timer';
+}
+
+/* ---------- fireworks: celebration when a DONE lands on schedule ---------- */
+function fireworks(duration){
+  try{
+    if(document.getElementById('fw')) return;
+    const cv = document.createElement('canvas');
+    cv.id = 'fw';
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = window.innerWidth, H = window.innerHeight;
+    cv.width = W*dpr; cv.height = H*dpr;
+    cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:60;';
+    document.body.appendChild(cv);
+    const ctx = cv.getContext('2d');
+    ctx.scale(dpr, dpr);
+    const COLS = ['#2dd4a7','#4cc9f0','#ffb703','#ff8fd8','#b388ff','#ffffff'];
+    const parts = [];
+    let now0 = performance.now(), nextBurst = now0 + 40, endAt = now0 + (duration || 2600), last = now0;
+
+    function burst(){
+      const x = W*(0.18 + Math.random()*0.64), y = H*(0.08 + Math.random()*0.32);
+      const col = COLS[Math.floor(Math.random()*COLS.length)], n = 44;
+      for(let i=0;i<n;i++){
+        const a = (i/n)*Math.PI*2 + Math.random()*0.18, sp = 110 + Math.random()*250;
+        parts.push({x:x, y:y, px:x, py:y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp,
+                    life:1.0 + Math.random()*0.8, col:col});
+      }
+    }
+    function frame(now){
+      const dt = Math.min(0.05, (now - last)/1000); last = now;
+      if(now >= nextBurst && now < endAt){ burst(); nextBurst = now + 260; }
+      ctx.clearRect(0, 0, W, H);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      for(let i=parts.length-1;i>=0;i--){
+        const p = parts[i];
+        p.px = p.x; p.py = p.y;
+        p.vy += 330*dt;
+        p.x += p.vx*dt; p.y += p.vy*dt;
+        p.vx *= (1 - 1.1*dt); p.vy *= (1 - 0.25*dt);
+        p.life -= dt;
+        if(p.life <= 0){ parts.splice(i,1); continue; }
+        ctx.globalAlpha = Math.min(1, p.life);
+        ctx.strokeStyle = p.col;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath(); ctx.moveTo(p.px, p.py); ctx.lineTo(p.x, p.y); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      if(now < endAt || parts.length) requestAnimationFrame(frame);
+      else cv.remove();
+    }
+    requestAnimationFrame(frame);
+  }catch(e){}
 }
 
 /* ================= DONE VIEW ================= */
@@ -1121,7 +1123,7 @@ function buildDoneDOM(){
   </div>`;
   $('#againBtn').addEventListener('click', ()=>{
     state.view='plan'; state.running=false; state.segs=[]; state.done=[];
-    state.fired={}; state.paused=false; state.pausedFor=0; save(); render();
+    state.fired={}; save(); render();
   });
 }
 

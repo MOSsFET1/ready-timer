@@ -13,15 +13,15 @@ You set a **goal time** (e.g. 8:30 — out the door) and list the activities tha
 ## Run screen
 
 ```
-GOAL 8:30 AM                    42:18 to goal
-this pace: 8:34 AM (4:12 late)          ← updates live
+                                ← spacer, one GOAL line tall
+
+GOAL 8:30 AM              42.3 min to goal
+ETA 8:27 AM                     ← projected finish; green on/ahead, red behind
 
 WAKE UP & OUT OF BED            ← current activity, huge
-0:42                            ← remaining, huge (amber < 1 min, red when over)
-37% through "Wake up…"
+42 secs                         ← remaining, huge (amber < 1 min, red when over)
 
-[✓ DONE] [⏸ PAUSE] [+5 min on goal]
-[↶ Redo activity] [■ End routine]
+[✓ DONE] [+1] [-1] [■ END]      ← four equal buttons
 
 Activity        Start     End       State
 Wake up…        7:27 AM   7:37 AM   ▶ NOW
@@ -30,11 +30,11 @@ Shower          7:37 AM   7:52 AM   …
 
 ## Key behaviours
 
-- **Pause** freezes everything; on resume the *whole schedule slides later* by the pause duration. The **original goal time stays on screen** as the target, with a live banner: "⚠ 4:12 behind original goal — finish an activity early to catch up."
-- **Finishing an activity early** pulls every later activity (and the goal) earlier again — that's how you catch up after pausing or dawdling. The banner flips to "✓ ahead of original goal."
+- **ETA** under the goal is the projected finish at the current pace, coloured green when it is at or before the goal and red when it has slipped past it. The **original goal time stays on screen** as the target, with a live banner: "⚠ 42.3 min behind goal".
+- **Finishing an activity early** pulls every later activity (and the ETA) earlier again — that's how you catch up after dawdling. The banner flips to "✓ ahead".
+- **+1 / -1** move the whole remaining schedule (and the ETA) a minute later or earlier.
+- **Fireworks** burst across the screen whenever ✓ DONE leaves the projected finish at or before the goal, and again on an on-time finish.
 - **Finishing is always explicit.** When an activity's time runs out the app does **not** move on: the activity stays current, the countdown goes into red overtime (`+2 mins & 10 secs`), a full-screen "WRAP UP" alert fires (then a reminder every 30 s) until she taps ✓ DONE. All later activities and the finish time slide in real time — "this pace: 8:41 AM (11:12 late)" — so the cost of dawdling is always visible.
-- **+5 min on goal** deliberately moves the goal for a morning that's just not happening.
-- **Redo activity** restarts the current one with a full duration and clears its fired alerts.
 - Screen-title shows the current activity's end time, so it's visible at a glance in tabOverview/switcher.
 - The run **survives a page reload** (all scheduling is absolute wall-clock time).
 - Keep-screen-on: the app holds a **Screen Wake Lock** and additionally plays a hidden 1-px silent looping video — the video is the reliable path on iOS, where the Wake Lock API is flaky (silently ignored in Low Power Mode). Both start on Start and stop when the routine ends. Still not bulletproof: locking the phone manually or force-quitting always wins, and a locked phone can't play the alerts (web apps get no background audio on iOS).
@@ -81,11 +81,11 @@ Files:
 ## QA log (verified by automated browser tests, Sep 2026)
 
 - Plan view: backwards schedule preview correct (08:30 goal − 60 min → 7:30 start), >2h-away goal guard works
-- Alerts: 25/50/75% overlays fired at exactly the right times in a timed 60× demo run
-- Auto-advance when an activity runs over (incl. multi-activity catch-up after sleep)
-- Pause → resume: goal slid by exactly the pause duration (45.6 s), original goal kept visible
-- Early finish: goal pulled earlier, banner flipped ahead/behind correctly
-- Redo activity: restarts at 0%, clears fired alerts
+- Alerts: halfway overlay fires once per activity; overtime alert at 0 then every 60 s until ✓ DONE
+- Overtime: activity stays current, later activities and ETA slide with the clock
+- Early finish: ETA pulled earlier, green; behind → red, banner flips ahead/behind correctly
+- +1 / -1 move the projected finish by exactly 60 s each
+- Fireworks on an on-schedule ✓ DONE and on an on-time finish; none on a late finish
 - Late start: anchors to now, announces the late pace
 - Reload mid-run: restores the exact same schedule and progress
 - Zero JS errors across all runs
