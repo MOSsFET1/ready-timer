@@ -79,13 +79,6 @@
   .times{white-space:nowrap;font-variant-numeric:tabular-nums;}
   .msg{color:var(--red);font-size:14px;min-height:18px;margin-top:8px;}
   .note{color:var(--dim);font-size:13px;line-height:1.5;}
-  .toggle{display:flex;align-items:center;gap:10px;margin-top:12px;color:var(--text);font-size:16px;}
-  .switch{position:relative;width:52px;height:30px;flex:none;}
-  .switch input{opacity:0;width:0;height:0;}
-  .slider{position:absolute;inset:0;background:#3a4454;border-radius:30px;cursor:pointer;transition:.2s;}
-  .slider:before{content:"";position:absolute;height:24px;width:24px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s;}
-  .switch input:checked + .slider{background:var(--green);}
-  .switch input:checked + .slider:before{transform:translateX(22px);}
 
   /* ===== RUN VIEW ===== */
   #run .goalline{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;}
@@ -112,9 +105,6 @@
   .ctl .done{background:var(--green);color:#04231a;}
   .ctl .step{background:#232b38;color:var(--text);}
   .ctl .endb{background:#2c3646;color:var(--dim);}
-  .banner{border-radius:12px;padding:10px 14px;font-size:16px;font-weight:600;margin:10px 0;display:none;}
-  .banner.behind{display:block;background:rgba(255,183,3,.15);color:var(--amber);border:1px solid rgba(255,183,3,.4);}
-  .banner.ahead{display:block;background:rgba(45,212,167,.12);color:var(--green);border:1px solid rgba(45,212,167,.4);}
   #tlwrap{max-height:31vh;overflow-y:auto;margin-top:8px;}
   #flashbg{position:fixed;inset:0;pointer-events:none;display:none;z-index:40;}
   body.flashing #flashbg{display:block;animation:flashbg .45s steps(1) 4;}
@@ -296,9 +286,8 @@ function freshState(){
     view:'plan', mode:'live', goalHHMM:'08:30',
     planned: DEFAULT_ACTS.map(a=>({...a})),
     running:false, segs:[], done:[], cur:0,
-    voiceName:null,
     goalEpoch:null, origGoalEpoch:null,
-    fired:{}, voice:false, allDoneAt:null, lastDoneTap:0,
+    fired:{}, allDoneAt:null, lastDoneTap:0,
     loadedPresetSlot:null,
   };
 }
@@ -354,11 +343,6 @@ function fmtMins(ms){
 function fmtDur(ms){
   return fmtMins(ms) + ' min';
 }
-function fmtSpeech(ms){
-  const s = Math.max(0, Math.round(ms/1000));
-  if(s >= 90){ const m = Math.round(s/60); return m + ' minute' + (m===1?'':'s'); }
-  return s + ' second' + (s===1?'':'s');
-}
 function fmtDurWords(ms){
   ms = Math.max(0, ms);
   const s = Math.round(ms/1000);
@@ -413,68 +397,6 @@ function beep(kind){
     });
   }catch(e){}
 }
-function voiceScore(v){
-  let s = 0;
-  if(/premium/i.test(v.name)) s += 4;
-  else if(/enhanced|elite/i.test(v.name)) s += 3;
-  if(/\(siri\)|siri/i.test(v.name)) s += 1;
-  if(/eloquence|espeak|festival|compact/i.test(v.name)) s -= 2;
-  return s;
-}
-function pickVoice(){
-  if(!('speechSynthesis' in window)) return null;
-  const vs = speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang))
-    .sort((a,b)=> voiceScore(b)-voiceScore(a) || a.name.localeCompare(b.name));
-  if(state.voiceName){
-    const hit = vs.find(v=>v.voiceURI===state.voiceName || v.name===state.voiceName);
-    if(hit) return hit;
-  }
-  return vs[0] || null;
-}
-function populateVoiceSel(){
-  const sel = $('#voiceSel'); if(!sel) return;
-  if(!('speechSynthesis' in window)){
-    sel.innerHTML = '<option>Speech not supported here</option>'; return;
-  }
-  const vs = speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang))
-    .sort((a,b)=> voiceScore(b)-voiceScore(a) || a.name.localeCompare(b.name));
-  sel.innerHTML = vs.map(v=>{
-    const tag = /premium/i.test(v.name) ? ' — premium ★' : /enhanced|elite/i.test(v.name) ? ' — enhanced ★' : '';
-    return '<option value="' + esc(v.voiceURI) + '">' + esc(v.name.replace(/\s*\((premium|enhanced|elite)\)/i,'')) + tag + '</option>';
-  }).join('') || '<option value="">No English voices found</option>';
-  if(state.voiceName && vs.some(v=>v.voiceURI===state.voiceName)) sel.value = state.voiceName;
-  else if(vs[0]){ sel.value = vs[0].voiceURI; }
-}
-function previewVoice(){
-  if(!('speechSynthesis' in window)) return;
-  try{
-    speechSynthesis.cancel();
-    setTimeout(()=>{
-      try{
-        const u = new SpeechSynthesisUtterance('Hey! Time to move on to the next thing.');
-        const sel = $('#voiceSel');
-        const v = sel && speechSynthesis.getVoices().find(x=>x.voiceURI===sel.value);
-        if(v) u.voice = v;
-        speechSynthesis.speak(u);
-      }catch(e){}
-    }, 60);
-  }catch(e){}
-}
-function speak(text){
-  if(!state.voice || !('speechSynthesis' in window) || !text) return;
-  try{
-    speechSynthesis.cancel();
-    // small defer: Safari drops utterances spoken in the same tick as cancel()
-    setTimeout(()=>{
-      try{
-        const u = new SpeechSynthesisUtterance(text);
-        const v = pickVoice(); if(v) u.voice = v;
-        u.rate = 1; u.pitch = 1; u.volume = 1;
-        speechSynthesis.speak(u);
-      }catch(e){}
-    }, 60);
-  }catch(e){}
-}
 function flashVisual(){
   document.body.classList.remove('flashing');
   void document.body.offsetWidth; // restart animation
@@ -483,10 +405,9 @@ function flashVisual(){
   try{ navigator.vibrate && navigator.vibrate([200,100,200,100,200]); }catch(e){}
 }
 let ovTimer = null;
-function showAlert(kind, small, big, sub, speakText, ms){
+function showAlert(kind, small, big, sub, ms){
   beep(kind);
   flashVisual();
-  speak(speakText);
   const ov = $('#alertOv');
   ov.className = 'show ' + kind;
   ov.querySelector('.a-kind').textContent = small;
@@ -504,8 +425,7 @@ function fireMilestone(i, kind){
   const seg = state.segs[i];
   const rem = seg.end - nowMs();
   if(kind==='p50'){
-    showAlert('milestone','50% through','HALFWAY', seg.name,
-      'Halfway through ' + seg.name + '.');
+    showAlert('milestone','50% through','HALFWAY', seg.name);
   }
   state.fired[firedKey(i,kind)] = true;
   save();
@@ -514,8 +434,7 @@ function fireStart(i, seg){
   state.fired[firedKey(i,'start')] = true;
   const p = state.planned[i];
   showAlert('start','Activity ' + (i+1) + ' of ' + state.planned.length,
-    'NOW: ' + seg.name, fmtClock(seg.start) + ' → ' + fmtClock(seg.end),
-    'Now: ' + seg.name + '. ' + fmtSpeech(seg.end - seg.start) + '.');
+    'NOW: ' + seg.name, fmtClock(seg.start) + ' → ' + fmtClock(seg.end));
   save();
 }
 
@@ -547,10 +466,9 @@ function tick(){
       const mins = fmtDurWords(t - seg.end);
       if(n === 0)
         showAlert('danger','Time is up','WRAP UP: ' + seg.name,
-          'Tap ✓ DONE when finished',
-          'Time is up. Finish up and tap done.');
+          'Tap ✓ DONE when finished');
       else
-        showAlert('danger','Still going…','+' + mins + ' OVER', null, null, 2500);
+        showAlert('danger','Still going…','+' + mins + ' OVER', null, 2500);
       save();
     }
   }
@@ -583,14 +501,8 @@ function startRun(demo){
   fireStart(0, state.segs[0]);
   if(lateStart){
     const behind = state.goalEpoch - state.origGoalEpoch;
-    speak('Starting late. Original goal ' + hmSpeak(state.origGoalEpoch) +
-      '. On this pace you will finish at ' + hmSpeak(state.goalEpoch) +
-      '. Finish activities early to catch up.');
     setTimeout(()=>showAlert('danger','Started late','RUNNING ' + fmtDur(behind) + ' BEHIND',
-      'Finish activities early to catch up.', null, 6000), 3000);
-  }else if(earlyStart){
-    const buffer = state.origGoalEpoch - state.goalEpoch;
-    if(buffer > 30000) speak('Starting early. ' + fmtSpeech(buffer) + ' of buffer before your goal.');
+      'Finish activities early to catch up.', 6000), 3000);
   }
 }
 function rebuildIdleScaled(t0){
@@ -601,28 +513,23 @@ function rebuildIdleScaled(t0){
     t = s.end; return s;
   });
 }
-function hmSpeak(ms){
-  const d = new Date(ms); let h = d.getHours(); const m = d.getMinutes();
-  const ap = h>=12 ? 'pm' : 'am'; h = h%12 || 12;
-  return h + (m ? ' ' + m : '') + ' ' + ap;
-}
 function doneActivity(){
   if(!state.running) return;
   const t = nowMs();
   if(t - (state.lastDoneTap||0) < 400) return; // double-tap guard
   state.lastDoneTap = t;
+  const schedEnd = state.segs[state.cur].end;   // this activity's scheduled end
   state.done.push({i:state.cur, at:t});
   state.segs[state.cur].end = t;
   dismissAlert();
+  if(t <= schedEnd) fireworks();                // this task finished inside its own slot
   if(state.cur >= state.planned.length-1){ finishAll(); return; }
   state.cur++;
   rebuildForward(state.cur, t);
   state.fired[firedKey(state.cur,'start')] = true;
-  if(state.goalEpoch <= state.origGoalEpoch) fireworks();   // marked done on schedule
   const nxt = state.segs[state.cur];
   showAlert('good','Done — next up','NEXT: ' + nxt.name,
-    fmtClock(nxt.start) + ' → ' + fmtClock(nxt.end),
-    'Done. Next: ' + nxt.name + '.');
+    fmtClock(nxt.start) + ' → ' + fmtClock(nxt.end));
   save(); updateRunDOM();
 }
 /* removed: pauseToggle (no button on the run screen) */
@@ -639,10 +546,6 @@ function finishAll(){
   dismissAlert();
   beep('done'); flashVisual();
   const diff = state.allDoneAt - state.origGoalEpoch;
-  if(diff <= 0) fireworks(3600);
-  speak('All done. ' + (diff<=0
-    ? 'You are out the door with ' + fmtSpeech(-diff) + ' to spare.'
-    : 'You are ' + fmtSpeech(diff) + ' past your goal. Move fast!'));
   save(); render();
 }
 
@@ -726,21 +629,6 @@ function buildPlanDOM(){
 
   <button class="b primary big-btn" id="startBtn">▶ Start</button>
   <div class="msg note" id="planMsg"></div>
-
-  <div class="card">
-    <div class="toggle">
-      <label class="switch"><input type="checkbox" id="voiceTgl" ${state.voice?'checked':''}>
-      <span class="slider"></span></label>
-      <span>🗣 Speak the alerts</span>
-    </div>
-    <label style="margin-top:12px">Voice</label>
-    <div class="row">
-      <select id="voiceSel" style="width:100%;background:var(--card2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:12px;font-size:17px;outline:none;"></select>
-      <button class="b" id="voiceTest" style="flex:none;padding:12px 14px;">▶</button>
-    </div>
-    <div class="note" style="margin-top:8px;">
-      <a href="#" id="testVoice">Test voice</a></div>
-  </div>
   <div class="card note" style="margin-top:16px;">
     <div id="pwaNote" style="font-weight:600;"></div>
   </div>`;
@@ -805,16 +693,6 @@ function bindPlan(){
   $('#addAct').addEventListener('click', ()=>{
     state.planned.push({id:'a'+Date.now(), name:'', dur:5});
     save(); render();
-  });
-  $('#voiceTgl').addEventListener('change', e=>{ state.voice = e.target.checked; save();
-    if(state.voice) speak('Voice alerts on.'); });
-  populateVoiceSel();
-  $('#voiceSel').addEventListener('change', e=>{
-    state.voiceName = e.target.value; save(); previewVoice();
-  });
-  $('#voiceTest').addEventListener('click', previewVoice);
-  $('#testVoice').addEventListener('click', e=>{ e.preventDefault();
-    speak('Hi! I will keep you on track, and tell you when to move to the next activity.');
   });
   $('#startBtn').addEventListener('click', ()=>tryStart(false));
 
@@ -952,7 +830,6 @@ function buildRunDOM(){
       </div>
       <div class="goal-in" id="goalIn"></div>
     </div>
-    <div class="banner" id="statusBanner"></div>
     <div class="act-name" id="actName"></div>
     <div class="remain" id="remain"></div>
     <div class="bar"><div class="fill" id="fill"></div>
@@ -991,7 +868,7 @@ function updateRunDOM(){
   const diff = state.goalEpoch - state.origGoalEpoch;
   const eta = $('#goalSub');
   eta.textContent = 'ETA ' + fmtClock(state.goalEpoch);
-  eta.className = 'goal-sub ' + (diff <= 0 ? 'ok' : 'late');
+  eta.className = 'goal-sub ' + (diff < 60000 ? 'ok' : 'late');  // same minute = on time
 
   // spacer: exactly one GOAL line tall, so the screen starts lower
   const sp = $('#topSpacer');
@@ -1002,16 +879,6 @@ function updateRunDOM(){
 
   const gd = state.origGoalEpoch - t;
   $('#goalIn').textContent = gd >= 0 ? fmtDur(gd) + ' to goal' : '+' + fmtDur(-gd) + ' past goal';
-
-  // status banner
-  const b = $('#statusBanner');
-  if(diff > 30000){
-    b.className = 'banner behind';
-    b.textContent = '⚠ ' + fmtDur(diff) + ' behind goal';
-  }else if(diff < -30000){
-    b.className = 'banner ahead';
-    b.textContent = '✓ ' + fmtDur(-diff) + ' ahead';
-  }else b.className = 'banner';
 
   // current activity
   $('#actName').textContent = seg.name || '—';
@@ -1140,11 +1007,7 @@ if(!window.isSecureContext){
   document.title = '⚠ Ready Timer (no offline)';
 }
 
-/* ================= boot ================= */
-if('speechSynthesis' in window){
-  speechSynthesis.onvoiceschanged = ()=>{ populateVoiceSel(); };
-}
-window.addEventListener('beforeunload', ()=>{ save(); });
+/* ================= boot ================= */window.addEventListener('beforeunload', ()=>{ save(); });
 setInterval(tick, 200);
 render();
 </script>
